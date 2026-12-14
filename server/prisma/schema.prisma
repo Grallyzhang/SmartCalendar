@@ -1,0 +1,142 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum EventSource {
+  MANUAL
+  AI
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  DONE
+  CANCELLED
+}
+
+enum MessageRole {
+  USER
+  ASSISTANT
+  TOOL
+}
+
+model User {
+  id                   String   @id @default(uuid())
+  email                String   @unique
+  passwordHash         String
+  displayName          String?
+  timezone             String   @default("Asia/Shanghai")
+  workdayStartMinutes  Int      @default(540)
+  workdayEndMinutes    Int      @default(1080)
+  aiBaseUrl            String?
+  aiApiKeyEncrypted    String?
+  aiModel              String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  events         Event[]
+  tasks          Task[]
+  sessions       AuthSession[]
+  conversations  AiConversation[]
+
+  @@map("users")
+}
+
+model AuthSession {
+  id               String    @id @default(uuid())
+  userId           String
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokenHash String    @unique
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  createdAt        DateTime  @default(now())
+
+  @@index([userId])
+  @@map("auth_sessions")
+}
+
+model Event {
+  id              String      @id @default(uuid())
+  userId          String
+  user            User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  taskId          String?
+  task            Task?       @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  title           String
+  description     String?
+  location        String?
+  startAt         DateTime
+  endAt           DateTime
+  isAllDay        Boolean     @default(false)
+  timeZone        String      @default("Asia/Shanghai")
+  color           String?
+  reminderMinutes String      @default("[]")
+  source          EventSource @default(MANUAL)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  deletedAt       DateTime?
+
+  @@index([userId, updatedAt, id])
+  @@index([userId, startAt])
+  @@map("events")
+}
+
+model Task {
+  id               String      @id @default(uuid())
+  userId           String
+  user             User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parentId         String?
+  parent           Task?       @relation("TaskChildren", fields: [parentId], references: [id], onDelete: Cascade)
+  children         Task[]      @relation("TaskChildren")
+  title            String
+  notes            String?
+  status           TaskStatus  @default(TODO)
+  priority         Int         @default(0)
+  dueAt            DateTime?
+  estimatedMinutes Int?
+  source           EventSource @default(MANUAL)
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+  deletedAt        DateTime?
+  events           Event[]
+
+  @@index([userId, updatedAt, id])
+  @@index([userId, parentId])
+  @@map("tasks")
+}
+
+model AiConversation {
+  id            String      @id @default(uuid())
+  userId        String
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title         String      @default("新对话")
+  lastMessageAt DateTime    @default(now())
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  messages      AiMessage[]
+
+  @@index([userId, lastMessageAt])
+  @@map("ai_conversations")
+}
+
+model AiMessage {
+  id              String         @id @default(uuid())
+  conversationId  String
+  conversation    AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sequence        Int
+  role            MessageRole
+  content         String?
+  toolCalls       Json?
+  toolCallId      String?
+  toolName        String?
+  clientRequestId String?
+  createdAt       DateTime       @default(now())
+
+  @@unique([conversationId, clientRequestId])
+  @@index([conversationId, sequence])
+  @@map("ai_messages")
+}
