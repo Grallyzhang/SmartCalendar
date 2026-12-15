@@ -3,23 +3,30 @@ import { Event } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateEventDto } from './dto/create-event.dto';
 import { UpdateEventDto } from './dto/update-event.dto';
+import {
+  EventOccurrence,
+  expandEventOccurrences,
+  normalizeRecurrenceRule,
+} from './recurrence';
 
 @Injectable()
 export class EventsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** 范围重叠查询：startAt < rangeEnd && endAt > rangeStart */
-  async findRange(userId: string, rangeStart: Date, rangeEnd: Date): Promise<Event[]> {
-    return this.prisma.event.findMany({
-      where: {
-        userId,
-        deletedAt: null,
-        startAt: { lt: rangeEnd },
-        endAt: { gt: rangeStart },
-      },
-      orderBy: { startAt: 'asc' },
-      take: 500,
-    });
+  /** 范围重叠查询；重复日程展开为实例，但不额外写入多行。 */
+  async findRange(userId: string, rangeStart: Date, rangeEnd: Date): Promise<EventOccurrence<Event>[]> {
+    return this.findOccurrences(userId, rangeStart, rangeEnd);
+  }
+
+  async findOccurrences(
+    userId: string,
+    rangeStart: Date,
+    rangeEnd: Date,
+  ): Promise<EventOccurrence<Event>[]> {
+    const events = await this.findRangeEvents(userId, rangeStart, rangeEnd, false);
+    return events
+      .flatMap((event) => expandEventOccurrences(event, rangeStart, rangeEnd))
+      .sort((a, b) => a.startAt.getTime() - b.startAt.getTime());
   }
 
   async findOne(userId: string, id: string): Promise<Event> {
@@ -51,6 +58,7 @@ export class EventsService {
         timeZone: timezone,
         color: dto.color,
         reminderMinutes: JSON.stringify(dto.reminderMinutes ?? []),
+        recurrenceRule: dto.recurrenceRule == null ? null : normalizeRecurrenceRule(dto.recurrenceRule),
         taskId: dto.taskId,
         source,
       },
@@ -80,6 +88,11 @@ export class EventsService {
         isAllDay: dto.isAllDay,
         color: dto.color,
         reminderMinutes: dto.reminderMinutes != null ? JSON.stringify(dto.reminderMinutes) : undefined,
+        recurrenceRule: dto.recurrenceRule === undefined
+          ? undefined
+          : dto.recurrenceRule === null
+            ? null
+            : normalizeRecurrenceRule(dto.recurrenceRule),
         taskId: dto.taskId,
       },
     });
@@ -96,36 +109,55 @@ export class EventsService {
     return { success: true };
   }
 
-  /** 返回与指定时段重叠的其他日程（仅提示，不阻止保存） */
+  /** 返回与指定时段重叠的其他日程实例（仅提示，不阻止保存） */
   async findConflicts(userId: string, startAt: Date, endAt: Date, excludeId?: string) {
+    const occurrences = await this.findBusyIntervals(userId, startAt, endAt);
+    return occurrences
+      .filter((event) => event.id !== excludeId)
+      .slice(0, 10)
+      .map((event) => ({
+        id: event.id,
+        title: event.title,
+        startAt: event.startAt,
+        endAt: event.endAt,
+        instanceStartAt: event.instanceStartAt,
+      }));
+  }
+
+  /** AI 排程用：展开普通及重复日程，范围内的非全天实例均为固定占用。 */
+  async findBusyIntervals(userId: string, rangeStart: Date, rangeEnd: Date) {
+    const events = await this.findRangeEvents(userId, rangeStart, rangeEnd, true);
+    return events
+      .flatMap((event) => expandEventOccurrences(event, rangeStart, rangeEnd))
+      .sort((a, b) => a.startAt.getTime() - b.startAt.getTime());
+  }
+
+  private findRangeEvents(
+    userId: string,
+    rangeStart: Date,
+    rangeEnd: Date,
+    excludeAllDay: boolean,
+  ): Promise<Event[]> {
     return this.prisma.event.findMany({
       where: {
         userId,
         deletedAt: null,
-        isAllDay: false,
-        id: excludeId ? { not: excludeId } : undefined,
-        startAt: { lt: endAt },
-        endAt: { gt: startAt },
+        isAllDay: excludeAllDay ? false : undefined,
+        OR: [
+          {
+            recurrenceRule: null,
+            startAt: { lt: rangeEnd },
+            endAt: { gt: rangeStart },
+          },
+          {
+            recurrenceRule: { not: null },
+            startAt: { lt: rangeEnd },
+          },
+        ],
       },
-      select: { id: true, title: true, startAt: true, endAt: true },
-      take: 10,
-    });
-  }
-
-  /** AI 排程用：范围内全部非全天日程（含忙碌区间合并的原始数据） */
-  async findBusyIntervals(userId: string, rangeStart: Date, rangeEnd: Date) {
-    const events = await this.prisma.event.findMany({
-      where: {
-        userId,
-        deletedAt: null,
-        isAllDay: false,
-        startAt: { lt: rangeEnd },
-        endAt: { gt: rangeStart },
-      },
-      select: { startAt: true, endAt: true },
       orderBy: { startAt: 'asc' },
+      take: 500,
     });
-    return events;
   }
 
   private async assertTaskOwned(userId: string, taskId: string) {

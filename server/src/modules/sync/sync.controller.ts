@@ -37,8 +37,48 @@ export class SyncController {
     return this.syncEntity('task', user.id, cursorUpdatedAt, cursorId, limit);
   }
 
+  @Get('lists')
+  syncLists(
+    @CurrentUser() user: AuthUser,
+    @Query('cursorUpdatedAt') cursorUpdatedAt?: string,
+    @Query('cursorId') cursorId?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.syncEntity('taskList', user.id, cursorUpdatedAt, cursorId, limit);
+  }
+
+  @Get('tags')
+  syncTags(
+    @CurrentUser() user: AuthUser,
+    @Query('cursorUpdatedAt') cursorUpdatedAt?: string,
+    @Query('cursorId') cursorId?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.syncEntity('tag', user.id, cursorUpdatedAt, cursorId, limit);
+  }
+
+  @Get('task-tags')
+  syncTaskTags(
+    @CurrentUser() user: AuthUser,
+    @Query('cursorUpdatedAt') cursorUpdatedAt?: string,
+    @Query('cursorId') cursorId?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.syncEntity('taskTag', user.id, cursorUpdatedAt, cursorId, limit);
+  }
+
+  @Get('reviews')
+  syncReviews(
+    @CurrentUser() user: AuthUser,
+    @Query('cursorUpdatedAt') cursorUpdatedAt?: string,
+    @Query('cursorId') cursorId?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.syncEntity('dailyReview', user.id, cursorUpdatedAt, cursorId, limit);
+  }
+
   private async syncEntity(
-    entity: 'event' | 'task',
+    entity: 'event' | 'task' | 'taskList' | 'tag' | 'taskTag' | 'dailyReview',
     userId: string,
     cursorUpdatedAt?: string,
     cursorId?: string,
@@ -46,7 +86,13 @@ export class SyncController {
   ) {
     const limit = Math.min(parseInt(limitStr ?? `${DEFAULT_LIMIT}`, 10) || DEFAULT_LIMIT, MAX_LIMIT);
 
-    let cursorFilter: Prisma.EventWhereInput | Prisma.TaskWhereInput = {};
+    let cursorFilter:
+      | Prisma.EventWhereInput
+      | Prisma.TaskWhereInput
+      | Prisma.TaskListWhereInput
+      | Prisma.TagWhereInput
+      | Prisma.TaskTagWhereInput
+      | Prisma.DailyReviewWhereInput = {};
     if (cursorUpdatedAt && cursorId) {
       const cursorDate = new Date(cursorUpdatedAt);
       if (isNaN(cursorDate.getTime())) {
@@ -60,8 +106,8 @@ export class SyncController {
       };
     }
 
-    const delegate = entity === 'event' ? this.prisma.event : this.prisma.task;
-    // 两个实体的同步查询结构一致
+    const delegate = this.prisma[entity];
+    // 各实体的同步查询结构一致，且不过滤 deletedAt，以返回 tombstone
     const items = await (delegate as any).findMany({
       where: { userId, ...cursorFilter },
       orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],

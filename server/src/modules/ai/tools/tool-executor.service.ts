@@ -4,8 +4,21 @@ import { DateTime } from 'luxon';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { localToUtc, utcToLocalWallClock } from '../../../utils/time';
 import { EventsService } from '../../events/events.service';
+import { UpdateEventDto } from '../../events/dto/update-event.dto';
+import { CreateTaskDto } from '../../tasks/dto/create-task.dto';
+import { UpdateTaskDto } from '../../tasks/dto/update-task.dto';
 import { TasksService } from '../../tasks/tasks.service';
 import { SchedulingService } from '../scheduling/scheduling.service';
+
+const WRITE_TOOLS = new Set([
+  'create_event',
+  'update_event',
+  'delete_event',
+  'create_task',
+  'update_task',
+  'plan_day',
+  'break_down_task',
+]);
 
 /**
  * 执行模型发起的工具调用。所有操作强制绑定当前用户。
@@ -20,16 +33,30 @@ export class ToolExecutorService {
     private readonly scheduling: SchedulingService,
   ) {}
 
-  async execute(user: User, name: string, argsJson: string): Promise<string> {
+  async execute(user: User, name: string, argsJson: string, preview = false): Promise<string> {
     let args: any;
     try {
       args = JSON.parse(argsJson || '{}');
     } catch {
       throw new BadRequestException('工具参数不是有效 JSON');
     }
+    if (preview && WRITE_TOOLS.has(name)) {
+      return JSON.stringify({
+        requiresConfirmation: true,
+        preview: { action: name, arguments: args },
+      });
+    }
     switch (name) {
       case 'create_event':
         return this.createEvent(user, args);
+      case 'update_event':
+        return this.updateEvent(user, args);
+      case 'delete_event':
+        return this.deleteEvent(user, args);
+      case 'create_task':
+        return this.createTask(user, args);
+      case 'update_task':
+        return this.updateTask(user, args);
       case 'list_events':
         return this.listEvents(user, args);
       case 'list_tasks':
@@ -85,6 +112,59 @@ export class ToolExecutorService {
     });
   }
 
+  private async updateEvent(user: User, args: any): Promise<string> {
+    const dto: UpdateEventDto = {
+      title: args.title === undefined ? undefined : String(args.title).slice(0, 200),
+      startAt: args.start_local === undefined ? undefined : localToUtc(args.start_local, user.timezone).toISOString(),
+      endAt: args.end_local === undefined ? undefined : localToUtc(args.end_local, user.timezone).toISOString(),
+      location: args.location,
+      description: args.description,
+      reminderMinutes: Array.isArray(args.reminder_minutes) ? args.reminder_minutes : undefined,
+      taskId: args.task_id,
+    };
+    const { event, conflicts } = await this.events.update(user.id, args.event_id, dto);
+    return JSON.stringify({
+      event: this.serializeEvent(event, user.timezone),
+      conflicts: conflicts.map((c) => ({ id: c.id, title: c.title })),
+    });
+  }
+
+  private async deleteEvent(user: User, args: any): Promise<string> {
+    await this.events.remove(user.id, args.event_id);
+    return JSON.stringify({ success: true, deletedEventId: args.event_id });
+  }
+
+  private async createTask(user: User, args: any): Promise<string> {
+    const dto: CreateTaskDto = {
+      title: String(args.title ?? '').slice(0, 200),
+      notes: args.notes,
+      priority: args.priority,
+      dueAt: args.due_local === undefined ? undefined : localToUtc(args.due_local, user.timezone).toISOString(),
+      estimatedMinutes: args.estimated_minutes,
+      parentId: args.parent_id,
+      listId: args.list_id,
+      myDayDate: args.my_day_date,
+    };
+    const task = await this.tasks.create(user.id, dto, 'AI');
+    return JSON.stringify({ task: this.serializeTask(task, user.timezone) });
+  }
+
+  private async updateTask(user: User, args: any): Promise<string> {
+    const dto: UpdateTaskDto = {
+      title: args.title === undefined ? undefined : String(args.title).slice(0, 200),
+      notes: args.notes,
+      status: args.status,
+      priority: args.priority,
+      dueAt: args.due_local === undefined ? undefined : localToUtc(args.due_local, user.timezone).toISOString(),
+      estimatedMinutes: args.estimated_minutes,
+      parentId: args.parent_id,
+      listId: args.list_id,
+      myDayDate: args.my_day_date,
+    };
+    const task = await this.tasks.update(user.id, args.task_id, dto);
+    return JSON.stringify({ task: this.serializeTask(task, user.timezone) });
+  }
+
   private async listEvents(user: User, args: any): Promise<string> {
     const tz = user.timezone;
     const start = localToUtc(args.start_local, tz);
@@ -113,15 +193,7 @@ export class ToolExecutorService {
     }
     return JSON.stringify({
       count: tasks.length,
-      tasks: tasks.slice(0, 50).map((t) => ({
-        id: t.id,
-        title: t.title,
-        status: t.status,
-        priority: t.priority,
-        parentId: t.parentId,
-        dueAt: t.dueAt ? utcToLocalWallClock(t.dueAt, user.timezone) : null,
-        estimatedMinutes: t.estimatedMinutes,
-      })),
+      tasks: tasks.slice(0, 50).map((t) => this.serializeTask(t, user.timezone)),
     });
   }
 
@@ -212,6 +284,18 @@ export class ToolExecutorService {
         reason: u.reason,
       })),
     });
+  }
+
+  private serializeTask(t: any, tz: string) {
+    return {
+      id: t.id,
+      title: t.title,
+      status: t.status,
+      priority: t.priority,
+      parentId: t.parentId,
+      dueAt: t.dueAt ? utcToLocalWallClock(t.dueAt, tz) : null,
+      estimatedMinutes: t.estimatedMinutes,
+    };
   }
 
   private serializeEvent(e: any, tz: string) {

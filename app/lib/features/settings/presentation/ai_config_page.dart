@@ -37,11 +37,13 @@ class _AiConfigPageState extends ConsumerState<AiConfigPage> {
 
   Future<void> _load() async {
     try {
-      final response = await ref.read(apiClientProvider).dio.get('/users/me/ai-config');
+      final response =
+          await ref.read(apiClientProvider).dio.get('/users/me/ai-config');
       final data = response.data as Map<String, dynamic>;
       if (!mounted) return;
       setState(() {
-        _baseUrlController.text = data['baseUrl'] as String? ?? 'https://api.deepseek.com/v1';
+        _baseUrlController.text =
+            data['baseUrl'] as String? ?? 'https://api.deepseek.com/v1';
         _modelController.text = data['model'] as String? ?? 'deepseek-chat';
         _hasApiKey = data['hasApiKey'] as bool? ?? false;
         _isPersonal = data['isPersonal'] as bool? ?? false;
@@ -73,7 +75,9 @@ class _AiConfigPageState extends ConsumerState<AiConfigPage> {
         data: {
           'baseUrl': baseUrl,
           'model': model,
-          if (clearKey) 'apiKey': '' else if (_apiKeyController.text.trim().isNotEmpty)
+          if (clearKey)
+            'apiKey': ''
+          else if (_apiKeyController.text.trim().isNotEmpty)
             'apiKey': _apiKeyController.text.trim(),
         },
       );
@@ -86,7 +90,8 @@ class _AiConfigPageState extends ConsumerState<AiConfigPage> {
         _apiKeyController.clear();
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(clearKey ? '已清除当前账号保存的 API Key' : '大模型配置已保存到当前账号')),
+        SnackBar(
+            content: Text(clearKey ? '已清除当前账号保存的 API Key' : '大模型配置已保存到当前账号')),
       );
     } catch (e) {
       if (!mounted) return;
@@ -142,7 +147,8 @@ class _AiConfigPageState extends ConsumerState<AiConfigPage> {
                   autocorrect: false,
                   decoration: InputDecoration(
                     labelText: 'API Key',
-                    hintText: _hasApiKey ? '已保存；输入新 Key 可替换，留空保持不变' : '输入你的 API Key',
+                    hintText:
+                        _hasApiKey ? '已保存；输入新 Key 可替换，留空保持不变' : '输入你的 API Key',
                     border: const OutlineInputBorder(),
                   ),
                 ),
@@ -150,15 +156,21 @@ class _AiConfigPageState extends ConsumerState<AiConfigPage> {
                 Row(
                   children: [
                     Icon(
-                      _hasApiKey ? Icons.check_circle_outline : Icons.info_outline,
+                      _hasApiKey
+                          ? Icons.check_circle_outline
+                          : Icons.info_outline,
                       size: 18,
-                      color: _hasApiKey ? Colors.green : Theme.of(context).colorScheme.outline,
+                      color: _hasApiKey
+                          ? Colors.green
+                          : Theme.of(context).colorScheme.outline,
                     ),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
                         _hasApiKey
-                            ? (_isPersonal ? '当前账号已保存 API Key' : '正在使用服务端默认 API Key')
+                            ? (_isPersonal
+                                ? '当前账号已保存 API Key'
+                                : '正在使用服务端默认 API Key')
                             : '尚未配置 API Key',
                       ),
                     ),
@@ -171,7 +183,9 @@ class _AiConfigPageState extends ConsumerState<AiConfigPage> {
                 ),
                 if (_error != null) ...[
                   const SizedBox(height: 12),
-                  Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                  Text(_error!,
+                      style: TextStyle(
+                          color: Theme.of(context).colorScheme.error)),
                 ],
                 const SizedBox(height: 24),
                 FilledButton.icon(

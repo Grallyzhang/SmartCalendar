@@ -12,5 +12,6 @@ import { ToolExecutorService } from './tools/tool-executor.service';
   imports: [EventsModule, TasksModule, UsersModule],
   controllers: [AiController],
   providers: [AiService, OpenAiClientService, ToolExecutorService, SchedulingService],
+  exports: [SchedulingService],
 })
 export class AiModule {}

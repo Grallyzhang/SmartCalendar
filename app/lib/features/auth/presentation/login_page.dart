@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:smart_calendar/features/auth/application/auth_controller.dart';
@@ -32,7 +32,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         ? await auth.register(
             _emailController.text,
             _passwordController.text,
-            _nameController.text.trim().isEmpty ? null : _nameController.text.trim(),
+            _nameController.text.trim().isEmpty
+                ? null
+                : _nameController.text.trim(),
           )
         : await auth.login(_emailController.text, _passwordController.text);
     if (ok && mounted) {
@@ -55,7 +57,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Icon(Icons.calendar_month, size: 64, color: Theme.of(context).colorScheme.primary),
+                  Icon(Icons.calendar_month,
+                      size: 64, color: Theme.of(context).colorScheme.primary),
                   const SizedBox(height: 16),
                   Text(
                     '智能日历',
@@ -82,7 +85,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   TextFormField(
                     controller: _emailController,
                     keyboardType: TextInputType.emailAddress,
-                    decoration: const InputDecoration(labelText: '邮箱', border: OutlineInputBorder()),
+                    decoration: const InputDecoration(
+                        labelText: '邮箱', border: OutlineInputBorder()),
                     validator: (v) {
                       if (v == null || !v.contains('@')) return '请输入有效邮箱';
                       return null;
@@ -92,7 +96,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   TextFormField(
                     controller: _passwordController,
                     obscureText: true,
-                    decoration: const InputDecoration(labelText: '密码', border: OutlineInputBorder()),
+                    decoration: const InputDecoration(
+                        labelText: '密码', border: OutlineInputBorder()),
                     validator: (v) {
                       if (v == null || v.length < 8) return '密码至少 8 位';
                       return null;
@@ -104,7 +109,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       padding: const EdgeInsets.only(bottom: 16),
                       child: Text(
                         auth.error!,
-                        style: TextStyle(color: Theme.of(context).colorScheme.error),
+                        style: TextStyle(
+                            color: Theme.of(context).colorScheme.error),
                         textAlign: TextAlign.center,
                       ),
                     ),

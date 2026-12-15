@@ -1,4 +1,4 @@
-import { IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { IsBoolean, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
 
 export class UpdateProfileDto {
   @IsOptional()
@@ -22,4 +22,15 @@ export class UpdateProfileDto {
   @Min(1)
   @Max(1440)
   workdayEndMinutes?: number;
+
+  /** 用户本地每日回顾时间，默认 21:30（1290 分钟） */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(1439)
+  dailyReviewTimeMinutes?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  aiAutoAdjust?: boolean;
 }

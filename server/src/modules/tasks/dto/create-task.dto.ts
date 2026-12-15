@@ -1,6 +1,7 @@
 import {
+  ArrayMaxSize,
+  IsArray,
   IsDateString,
-  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -42,4 +43,23 @@ export class CreateTaskDto {
   @IsOptional()
   @IsUUID()
   parentId?: string;
+
+  @IsOptional()
+  @IsUUID()
+  listId?: string | null;
+
+  /** 日期或 UTC ISO 8601 时间 */
+  @IsOptional()
+  @IsDateString()
+  myDayDate?: string | null;
+
+  @IsOptional()
+  @IsInt()
+  sortOrder?: number;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsUUID(undefined, { each: true })
+  tagIds?: string[];
 }

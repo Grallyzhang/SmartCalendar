@@ -1,4 +1,4 @@
-﻿import 'package:dio/dio.dart';
+import 'package:dio/dio.dart';
 import 'package:smart_calendar/core/config/app_config.dart';
 import 'package:smart_calendar/core/storage/token_storage.dart';
 
@@ -50,7 +50,8 @@ class ApiClient {
     if (refreshToken == null) return false;
     try {
       // 独立实例，避免拦截器递归
-      final response = await Dio(BaseOptions(baseUrl: AppConfig.apiBaseUrl)).post(
+      final response =
+          await Dio(BaseOptions(baseUrl: AppConfig.apiBaseUrl)).post(
         '/auth/refresh',
         data: {'refreshToken': refreshToken},
       );

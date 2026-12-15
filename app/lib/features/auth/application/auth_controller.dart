@@ -1,4 +1,4 @@
-﻿import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:smart_calendar/core/models/models.dart';
 import 'package:smart_calendar/core/network/api_client.dart';
@@ -10,7 +10,8 @@ class AuthState {
   final UserProfile? user;
   final String? error;
 
-  const AuthState({this.restoring = true, this.submitting = false, this.user, this.error});
+  const AuthState(
+      {this.restoring = true, this.submitting = false, this.user, this.error});
 
   bool get isAuthed => user != null;
 
@@ -30,7 +31,8 @@ class AuthState {
       );
 }
 
-final authControllerProvider = NotifierProvider<AuthController, AuthState>(AuthController.new);
+final authControllerProvider =
+    NotifierProvider<AuthController, AuthState>(AuthController.new);
 
 class AuthController extends Notifier<AuthState> {
   @override
@@ -65,9 +67,14 @@ class AuthController extends Notifier<AuthState> {
         {'email': email.trim(), 'password': password},
       );
 
-  Future<bool> register(String email, String password, String? displayName) => _submit(
+  Future<bool> register(String email, String password, String? displayName) =>
+      _submit(
         '/auth/register',
-        {'email': email.trim(), 'password': password, if (displayName != null) 'displayName': displayName},
+        {
+          'email': email.trim(),
+          'password': password,
+          if (displayName != null) 'displayName': displayName
+        },
       );
 
   Future<bool> _submit(String path, Map<String, dynamic> data) async {
@@ -85,7 +92,8 @@ class AuthController extends Notifier<AuthState> {
       );
       return true;
     } catch (e) {
-      state = state.copyWith(submitting: false, error: ApiClient.errorMessage(e));
+      state =
+          state.copyWith(submitting: false, error: ApiClient.errorMessage(e));
       return false;
     }
   }
@@ -95,7 +103,8 @@ class AuthController extends Notifier<AuthState> {
     try {
       final refreshToken = await ref.read(tokenStorageProvider).refreshToken;
       if (refreshToken != null) {
-        await _api.dio.post('/auth/logout', data: {'refreshToken': refreshToken});
+        await _api.dio
+            .post('/auth/logout', data: {'refreshToken': refreshToken});
       }
     } catch (_) {
       // 退出登录不阻塞
@@ -104,11 +113,14 @@ class AuthController extends Notifier<AuthState> {
     if (userId != null) {
       await ref.read(localDbProvider).clearUser(userId);
     }
+    await ref.read(reminderServiceProvider).rescheduleAll(const []);
+    await ref.read(waterReminderServiceProvider).cancel();
     state = state.copyWith(clearUser: true, clearError: true);
   }
 
   Future<void> updateProfile(Map<String, dynamic> patch) async {
     final response = await _api.dio.patch('/users/me', data: patch);
-    state = state.copyWith(user: UserProfile.fromJson(response.data as Map<String, dynamic>));
+    state = state.copyWith(
+        user: UserProfile.fromJson(response.data as Map<String, dynamic>));
   }
 }

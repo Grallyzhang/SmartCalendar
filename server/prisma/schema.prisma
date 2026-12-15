@@ -25,24 +25,45 @@ enum MessageRole {
   TOOL
 }
 
-model User {
-  id                   String   @id @default(uuid())
-  email                String   @unique
-  passwordHash         String
-  displayName          String?
-  timezone             String   @default("Asia/Shanghai")
-  workdayStartMinutes  Int      @default(540)
-  workdayEndMinutes    Int      @default(1080)
-  aiBaseUrl            String?
-  aiApiKeyEncrypted    String?
-  aiModel              String?
-  createdAt            DateTime @default(now())
-  updatedAt            DateTime @updatedAt
+enum EventInstanceStatus {
+  PENDING
+  COMPLETED
+  UNFINISHED
+  DEFERRED
+}
 
-  events         Event[]
-  tasks          Task[]
-  sessions       AuthSession[]
-  conversations  AiConversation[]
+enum ReviewSource {
+  RULE
+  CLIENT
+  AI
+}
+
+model User {
+  id                  String   @id @default(uuid())
+  email               String   @unique
+  passwordHash        String
+  displayName         String?
+  timezone            String   @default("Asia/Shanghai")
+  workdayStartMinutes   Int      @default(540)
+  workdayEndMinutes     Int      @default(1080)
+  dailyReviewTimeMinutes Int     @default(1290)
+  aiAutoAdjust          Boolean  @default(false)
+  aiBaseUrl             String?
+  aiApiKeyEncrypted     String?
+  aiModel               String?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  events           Event[]
+  tasks            Task[]
+  taskLists        TaskList[]
+  tags             Tag[]
+  taskTags         TaskTag[]
+  sessions         AuthSession[]
+  conversations    AiConversation[]
+  eventResults     EventInstanceResult[]
+  dailyReviews     DailyReview[]
+  adjustmentRecords AdjustmentRecord[]
 
   @@map("users")
 }
@@ -75,14 +96,83 @@ model Event {
   timeZone        String      @default("Asia/Shanghai")
   color           String?
   reminderMinutes String      @default("[]")
+  recurrenceRule  String?
   source          EventSource @default(MANUAL)
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
   deletedAt       DateTime?
+  instanceResults EventInstanceResult[]
 
   @@index([userId, updatedAt, id])
   @@index([userId, startAt])
   @@map("events")
+}
+
+model EventInstanceResult {
+  id               String              @id @default(uuid())
+  userId           String
+  user             User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  eventId          String
+  event            Event               @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  instanceStartAt  DateTime
+  status           EventInstanceStatus @default(PENDING)
+  actualMinutes    Int?
+  note             String?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  @@unique([eventId, instanceStartAt])
+  @@index([userId, instanceStartAt])
+  @@map("event_instance_results")
+}
+
+model DailyReview {
+  id                 String       @id @default(uuid())
+  userId             String
+  user               User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  localDate          DateTime
+  plannedCount       Int          @default(0)
+  completedCount     Int          @default(0)
+  unfinishedCount    Int          @default(0)
+  deferredCount      Int          @default(0)
+  estimatedMinutes   Int          @default(0)
+  actualMinutes      Int          @default(0)
+  actualTimeBasis    String       @default("CONFIRMED_EVENT_DURATION_FALLBACK")
+  nextDayFirstTask   String?
+  advice             String       @default("")
+  suggestions        Json
+  source             ReviewSource @default(RULE)
+  generatedAt        DateTime     @default(now())
+  aiSummary          String?
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+  deletedAt          DateTime?
+  adjustmentRecord   AdjustmentRecord?
+
+  @@unique([userId, localDate])
+  @@index([userId, updatedAt, id])
+  @@map("daily_reviews")
+}
+
+model AdjustmentRecord {
+  id          String      @id @default(uuid())
+  userId      String
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reviewId    String      @unique
+  review      DailyReview @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  action      String
+  targetId    String?
+  before      Json
+  after       Json
+  undoBefore  Json?
+  undoAfter   Json?
+  appliedAt   DateTime    @default(now())
+  undoneAt    DateTime?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@index([userId, appliedAt])
+  @@map("adjustment_records")
 }
 
 model Task {
@@ -92,21 +182,76 @@ model Task {
   parentId         String?
   parent           Task?       @relation("TaskChildren", fields: [parentId], references: [id], onDelete: Cascade)
   children         Task[]      @relation("TaskChildren")
+  listId           String?
+  list             TaskList?   @relation(fields: [listId], references: [id], onDelete: SetNull)
   title            String
   notes            String?
   status           TaskStatus  @default(TODO)
   priority         Int         @default(0)
   dueAt            DateTime?
+  myDayDate        DateTime?
   estimatedMinutes Int?
+  sortOrder        Int         @default(0)
   source           EventSource @default(MANUAL)
   createdAt        DateTime    @default(now())
   updatedAt        DateTime    @updatedAt
   deletedAt        DateTime?
   events           Event[]
+  taskTags         TaskTag[]
 
   @@index([userId, updatedAt, id])
   @@index([userId, parentId])
   @@map("tasks")
+}
+
+model TaskList {
+  id         String    @id @default(uuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String
+  icon       String?
+  color      String?
+  sortOrder  Int       @default(0)
+  archivedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  deletedAt  DateTime?
+  tasks      Task[]
+
+  @@index([userId, updatedAt, id])
+  @@map("task_lists")
+}
+
+model Tag {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  color     String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+  taskTags  TaskTag[]
+
+  @@index([userId, updatedAt, id])
+  @@map("tags")
+}
+
+model TaskTag {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  taskId    String
+  task      Task      @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  tagId     String
+  tag       Tag       @relation(fields: [tagId], references: [id], onDelete: Cascade)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  @@unique([taskId, tagId])
+  @@index([userId, updatedAt, id])
+  @@map("task_tags")
 }
 
 model AiConversation {

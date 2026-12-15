@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:smart_calendar/core/models/models.dart';
@@ -25,7 +25,8 @@ class _AiChatPageState extends ConsumerState<AiChatPage> {
   @override
   void initState() {
     super.initState();
-    Future.microtask(() => ref.read(aiControllerProvider.notifier).loadConversations());
+    Future.microtask(
+        () => ref.read(aiControllerProvider.notifier).loadConversations());
   }
 
   @override
@@ -56,7 +57,8 @@ class _AiChatPageState extends ConsumerState<AiChatPage> {
     final state = ref.watch(aiControllerProvider);
     ref.listen(aiControllerProvider, (prev, next) {
       if (next.error != null && next.error != prev?.error) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(next.error!)));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(next.error!)));
       }
       if (next.messages.length != prev?.messages.length) {
         Future.delayed(const Duration(milliseconds: 100), () {
@@ -78,7 +80,8 @@ class _AiChatPageState extends ConsumerState<AiChatPage> {
           IconButton(
             icon: const Icon(Icons.add_comment_outlined),
             tooltip: '新对话',
-            onPressed: () => ref.read(aiControllerProvider.notifier).openConversation(null),
+            onPressed: () =>
+                ref.read(aiControllerProvider.notifier).openConversation(null),
           ),
           IconButton(
             icon: const Icon(Icons.history),
@@ -96,7 +99,8 @@ class _AiChatPageState extends ConsumerState<AiChatPage> {
                     controller: _scrollController,
                     padding: const EdgeInsets.all(16),
                     itemCount: state.messages.length,
-                    itemBuilder: (context, index) => _MessageBubble(message: state.messages[index]),
+                    itemBuilder: (context, index) =>
+                        _MessageBubble(message: state.messages[index]),
                   ),
           ),
           if (state.sending)
@@ -104,7 +108,10 @@ class _AiChatPageState extends ConsumerState<AiChatPage> {
               padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
               child: Row(
                 children: [
-                  SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                  SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2)),
                   SizedBox(width: 8),
                   Text('AI 正在处理，涉及排程时可能需要十几秒…'),
                 ],
@@ -150,7 +157,8 @@ class _AiChatPageState extends ConsumerState<AiChatPage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.smart_toy_outlined, size: 56, color: Theme.of(context).colorScheme.primary),
+            Icon(Icons.smart_toy_outlined,
+                size: 56, color: Theme.of(context).colorScheme.primary),
             const SizedBox(height: 16),
             Text('我可以帮你', style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 8),
@@ -161,7 +169,8 @@ class _AiChatPageState extends ConsumerState<AiChatPage> {
               runSpacing: 8,
               alignment: WrapAlignment.center,
               children: _examples
-                  .map((example) => ActionChip(label: Text(example), onPressed: () => _send(example)))
+                  .map((example) => ActionChip(
+                      label: Text(example), onPressed: () => _send(example)))
                   .toList(),
             ),
           ],
@@ -194,7 +203,8 @@ class _AiChatPageState extends ConsumerState<AiChatPage> {
                 const Divider(),
                 ...conversations.map((c) => ListTile(
                       leading: const Icon(Icons.chat_bubble_outline),
-                      title: Text(c.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      title: Text(c.title,
+                          maxLines: 1, overflow: TextOverflow.ellipsis),
                       onTap: () {
                         controller.openConversation(c.id);
                         Navigator.pop(sheetContext);
@@ -226,7 +236,8 @@ class _MessageBubble extends StatelessWidget {
       child: Container(
         margin: const EdgeInsets.symmetric(vertical: 4),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.8),
+        constraints:
+            BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.8),
         decoration: BoxDecoration(
           color: isUser
               ? Theme.of(context).colorScheme.primary

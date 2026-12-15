@@ -1,4 +1,4 @@
-import { IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
+import { IsBoolean, IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
 
 export class ChatDto {
   @IsOptional()
@@ -15,4 +15,13 @@ export class ChatDto {
   @MinLength(1)
   @MaxLength(4000)
   message!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(12000)
+  context?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  allowWrites?: boolean;
 }

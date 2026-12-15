@@ -1,9 +1,11 @@
-﻿import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:table_calendar/table_calendar.dart';
 
 import 'package:smart_calendar/core/models/models.dart';
 import 'package:smart_calendar/core/network/api_client.dart';
 import 'package:smart_calendar/core/providers.dart';
+import 'package:smart_calendar/core/settings/windows_settings.dart';
+import 'package:smart_calendar/core/utils/recurrence.dart';
 import 'package:smart_calendar/features/auth/application/auth_controller.dart';
 import 'package:smart_calendar/features/tasks/application/tasks_controller.dart';
 
@@ -31,14 +33,16 @@ class CalendarState {
     final day = selectedDay;
     return monthEvents.where((e) {
       if (e.isAllDay) {
-        final start = DateTime(e.localStart.year, e.localStart.month, e.localStart.day);
+        final start =
+            DateTime(e.localStart.year, e.localStart.month, e.localStart.day);
         final end = DateTime(e.localEnd.year, e.localEnd.month, e.localEnd.day);
         final target = DateTime(day.year, day.month, day.day);
         return !target.isBefore(start) && target.isBefore(end);
       }
       return isSameDay(e.localStart, day) ||
           (e.localEnd.isAfter(DateTime(day.year, day.month, day.day)) &&
-              e.localStart.isBefore(DateTime(day.year, day.month, day.day).add(const Duration(days: 1))));
+              e.localStart.isBefore(DateTime(day.year, day.month, day.day)
+                  .add(const Duration(days: 1))));
     }).toList()
       ..sort((a, b) => a.startAt.compareTo(b.startAt));
   }
@@ -48,7 +52,8 @@ class CalendarState {
       final start = e.localStart;
       final end = e.localEnd;
       final dayStart = DateTime(day.year, day.month, day.day);
-      return start.isBefore(dayStart.add(const Duration(days: 1))) && end.isAfter(dayStart);
+      return start.isBefore(dayStart.add(const Duration(days: 1))) &&
+          end.isAfter(dayStart);
     }).toList();
   }
 
@@ -73,7 +78,8 @@ class CalendarState {
       );
 }
 
-final calendarControllerProvider = NotifierProvider<CalendarController, CalendarState>(
+final calendarControllerProvider =
+    NotifierProvider<CalendarController, CalendarState>(
   CalendarController.new,
 );
 
@@ -96,8 +102,10 @@ class CalendarController extends Notifier<CalendarState> {
           .subtract(const Duration(days: 45));
       final end = DateTime(state.focusedDay.year, state.focusedDay.month + 1, 1)
           .add(const Duration(days: 45));
-      final events = await ref.read(localDbProvider).eventsInRange(userId, start, end);
-      state = state.copyWith(monthEvents: events, loading: false);
+      final events =
+          await ref.read(localDbProvider).eventsInRange(userId, start, end);
+      state = state.copyWith(
+          monthEvents: expandEventsInRange(events, start, end), loading: false);
     } catch (e) {
       state = state.copyWith(loading: false, error: e.toString());
     }
@@ -141,9 +149,19 @@ class CalendarController extends Notifier<CalendarState> {
     required bool isAllDay,
     String? color,
     List<int> reminderMinutes = const [],
+    String? recurrenceRule,
   }) async {
     final userId = _userId;
     if (userId == null) return false;
+    CalendarEvent? previousEvent;
+    if (id != null) {
+      for (final event in state.monthEvents) {
+        if (event.id == id) {
+          previousEvent = event;
+          break;
+        }
+      }
+    }
     final payload = {
       'title': title,
       'description': description,
@@ -153,13 +171,21 @@ class CalendarController extends Notifier<CalendarState> {
       'isAllDay': isAllDay,
       'color': color,
       'reminderMinutes': reminderMinutes,
+      'recurrenceRule': recurrenceRule,
     };
     try {
       final response = id == null
           ? await ref.read(apiClientProvider).dio.post('/events', data: payload)
-          : await ref.read(apiClientProvider).dio.patch('/events/$id', data: payload);
-      final event = CalendarEvent.fromJson(response.data['event'] as Map<String, dynamic>);
+          : await ref
+              .read(apiClientProvider)
+              .dio
+              .patch('/events/$id', data: payload);
+      final event = CalendarEvent.fromJson(
+          response.data['event'] as Map<String, dynamic>);
       await ref.read(localDbProvider).upsertEvents(userId, [event]);
+      if (previousEvent != null && previousEvent.endAt != event.endAt) {
+        await ref.read(reminderServiceProvider).resolveEventReviews(event.id);
+      }
       await reload();
       await _rescheduleReminders();
       return true;
@@ -169,14 +195,57 @@ class CalendarController extends Notifier<CalendarState> {
     }
   }
 
-  Future<bool> deleteEvent(String id) async {
+  Future<bool> batchUpdateEvents({
+    required List<String> ids,
+    bool updateLocation = false,
+    String? location,
+    bool updateColor = false,
+    String? color,
+    List<int>? reminderMinutes,
+  }) async {
     final userId = _userId;
-    if (userId == null) return false;
+    if (userId == null || ids.isEmpty) return false;
+    final payload = <String, dynamic>{
+      if (updateLocation) 'location': location,
+      if (updateColor) 'color': color,
+      if (reminderMinutes != null) 'reminderMinutes': reminderMinutes,
+    };
+    if (payload.isEmpty) return true;
     try {
-      await ref.read(apiClientProvider).dio.delete('/events/$id');
+      final events = <CalendarEvent>[];
+      for (final id in ids) {
+        final response = await ref
+            .read(apiClientProvider)
+            .dio
+            .patch('/events/$id', data: payload);
+        events.add(CalendarEvent.fromJson(
+            response.data['event'] as Map<String, dynamic>));
+      }
+      await ref.read(localDbProvider).upsertEvents(userId, events);
+      await reload();
+      await _rescheduleReminders();
+      return true;
+    } catch (e) {
+      await sync();
+      state = state.copyWith(error: ApiClient.errorMessage(e));
+      return false;
+    }
+  }
+
+  Future<bool> deleteEvent(String id) => deleteEvents([id]);
+
+  Future<bool> deleteEvents(List<String> ids) async {
+    final userId = _userId;
+    if (userId == null || ids.isEmpty) return false;
+    try {
+      for (final id in ids) {
+        await ref.read(apiClientProvider).dio.delete('/events/$id');
+        await ref.read(reminderServiceProvider).resolveEventReviews(id);
+      }
       await sync();
       return true;
     } catch (e) {
+      await sync();
       state = state.copyWith(error: ApiClient.errorMessage(e));
       return false;
     }
@@ -185,11 +254,15 @@ class CalendarController extends Notifier<CalendarState> {
   Future<void> _rescheduleReminders() async {
     final userId = _userId;
     if (userId == null) return;
-    final events = await ref.read(localDbProvider).eventsInRange(
-          userId,
-          DateTime.now().subtract(const Duration(days: 1)),
-          DateTime.now().add(const Duration(days: 60)),
-        );
-    await ref.read(reminderServiceProvider).rescheduleAll(events);
+    final start = DateTime.now().subtract(const Duration(days: 1));
+    final end = DateTime.now().add(const Duration(days: 60));
+    final events =
+        await ref.read(localDbProvider).eventsInRange(userId, start, end);
+    await ref
+        .read(reminderServiceProvider)
+        .rescheduleAll(expandEventsInRange(events, start, end));
+    await ref
+        .read(waterReminderServiceProvider)
+        .configure(ref.read(windowsSettingsProvider));
   }
 }

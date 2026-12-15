@@ -24,3 +24,4 @@ server/dist/
 *.sqlite3
 .screenshots/
 .trae/
+验证证据/

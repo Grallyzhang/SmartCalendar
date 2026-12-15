@@ -47,6 +47,8 @@ export class UsersController {
         timezone: true,
         workdayStartMinutes: true,
         workdayEndMinutes: true,
+        dailyReviewTimeMinutes: true,
+        aiAutoAdjust: true,
       },
     });
   }

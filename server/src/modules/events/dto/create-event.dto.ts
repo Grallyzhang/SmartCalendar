@@ -1,3 +1,4 @@
+import { Transform } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
@@ -12,6 +13,7 @@ import {
   Min,
   MinLength,
 } from 'class-validator';
+import { IsRecurrenceRule } from '../recurrence';
 
 export class CreateEventDto {
   @IsString()
@@ -55,4 +57,11 @@ export class CreateEventDto {
   @IsOptional()
   @IsUUID()
   taskId?: string;
+
+  @IsOptional()
+  @Transform(({ value }) => typeof value === 'string' ? value.trim().toUpperCase() : value)
+  @IsString()
+  @MaxLength(500)
+  @IsRecurrenceRule()
+  recurrenceRule?: string | null;
 }

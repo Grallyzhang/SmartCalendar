@@ -40,6 +40,45 @@ export const AI_TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
   {
     type: 'function',
     function: {
+      name: 'update_event',
+      description: '修改已有日程。必须先查询取得 event_id，只传需要修改的字段；调整时段时同时传 start_local 和 end_local。',
+      parameters: {
+        type: 'object',
+        properties: {
+          event_id: { type: 'string', description: '要修改的日程 ID' },
+          title: { type: 'string', description: '日程标题' },
+          start_local: LOCAL_DATETIME,
+          end_local: LOCAL_DATETIME,
+          location: { type: 'string' },
+          description: { type: 'string' },
+          reminder_minutes: {
+            type: 'array',
+            items: { type: 'integer' },
+            description: '提前多少分钟提醒，例如 [10, 60]',
+          },
+          task_id: { type: 'string', description: '关联任务 ID' },
+        },
+        required: ['event_id'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'delete_event',
+      description: '删除已有日程。必须先查询取得 event_id；重复日程会删除整个系列。',
+      parameters: {
+        type: 'object',
+        properties: {
+          event_id: { type: 'string', description: '要删除的日程 ID' },
+        },
+        required: ['event_id'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'list_events',
       description: '查询时间范围内的日程。回答日程相关问题前必须先调用此工具，不得凭记忆捏造。',
       parameters: {
@@ -50,6 +89,50 @@ export const AI_TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
           keyword: { type: 'string', description: '标题关键词过滤（可选）' },
         },
         required: ['start_local', 'end_local'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'create_task',
+      description: '创建任务，可设置截止时间、优先级和预计时长。',
+      parameters: {
+        type: 'object',
+        properties: {
+          title: { type: 'string', description: '任务标题' },
+          notes: { type: 'string', description: '任务备注' },
+          priority: { type: 'integer', minimum: 0, maximum: 3, description: '0 无 1 低 2 中 3 高' },
+          due_local: LOCAL_DATETIME,
+          estimated_minutes: { type: 'integer', minimum: 5, maximum: 1440, description: '预计耗时（分钟）' },
+          parent_id: { type: 'string', description: '父任务 ID（可选）' },
+          list_id: { type: 'string', description: '任务清单 ID（可选）' },
+          my_day_date: { type: 'string', description: '加入“我的一天”的日期，格式 yyyy-MM-dd' },
+        },
+        required: ['title'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'update_task',
+      description: '修改已有任务。必须先查询取得 task_id，只传需要修改的字段。',
+      parameters: {
+        type: 'object',
+        properties: {
+          task_id: { type: 'string', description: '要修改的任务 ID' },
+          title: { type: 'string', description: '任务标题' },
+          notes: { type: 'string', description: '任务备注' },
+          status: { type: 'string', enum: ['TODO', 'IN_PROGRESS', 'DONE', 'CANCELLED'] },
+          priority: { type: 'integer', minimum: 0, maximum: 3, description: '0 无 1 低 2 中 3 高' },
+          due_local: LOCAL_DATETIME,
+          estimated_minutes: { type: 'integer', minimum: 5, maximum: 1440, description: '预计耗时（分钟）' },
+          parent_id: { type: 'string', description: '父任务 ID' },
+          list_id: { type: 'string', description: '任务清单 ID' },
+          my_day_date: { type: 'string', description: '加入“我的一天”的日期，格式 yyyy-MM-dd' },
+        },
+        required: ['task_id'],
       },
     },
   },
