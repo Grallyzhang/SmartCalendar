@@ -1,5 +1,8 @@
 node_modules
 dist
+test
 .env
+.env.*
+!.env.example
 *.log
-docker-compose.yml
+.git
